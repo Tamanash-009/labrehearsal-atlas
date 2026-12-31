@@ -4,7 +4,7 @@
 
 Browser-local ML workbench for campus technology club organizers, student workshop instructors, and volunteer facilitators. Cloud workshops often stall for mundane reasons: sign-in routes, unfamiliar browsers, venue connectivity or sandbox quota/environment availability. This tool learns the categorical patterns in **your own anonymized history**, evaluates predictions on entire unseen rehearsal groups, and suggests a manual check. It does not log into cloud providers, discover resources, authorize access or modify any account.
 
-**Release status:** v1.0 source and locally verified static build. Public GitHub/Vercel publication pending; no live deployment URL is claimed.
+**Live demo:** [Open labrehearsal-atlas](https://labrehearsal-atlas.vercel.app/) · Public portfolio demonstration, static PWA with fictional data. The source and local setup are available below.
 
 ![Rehearsal dashboard with actual synthetic fit and prediction](docs/desktop.png)
 
