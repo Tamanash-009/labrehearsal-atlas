@@ -1,0 +1,85 @@
+{
+  "source": "seeded synthetic (not real observations)",
+  "trainingRows": 240,
+  "testRows": 80,
+  "trainGroups": [
+    "R40",
+    "R24",
+    "R27",
+    "R26",
+    "R21",
+    "R20",
+    "R23",
+    "R22",
+    "R29",
+    "R28",
+    "R32",
+    "R33",
+    "R30",
+    "R31",
+    "R36",
+    "R37",
+    "R34",
+    "R35",
+    "R38",
+    "R39",
+    "R18",
+    "R19",
+    "R14",
+    "R15",
+    "R16",
+    "R17",
+    "R10",
+    "R11",
+    "R12",
+    "R13"
+  ],
+  "holdoutGroups": [
+    "R5",
+    "R4",
+    "R7",
+    "R6",
+    "R1",
+    "R3",
+    "R2",
+    "R9",
+    "R8",
+    "R25"
+  ],
+  "metrics": {
+    "n": 80,
+    "accuracy": 0.3875,
+    "baseline": 0.3,
+    "baselineLabel": "clear",
+    "coverage": 0.25,
+    "coveredAccuracy": 0.55,
+    "macroF1": 0.3487069138477589,
+    "logLoss": 1.3115860714398164,
+    "confusion": {
+      "clear": {
+        "clear": 17,
+        "browser_login": 2,
+        "connectivity": 3,
+        "quota_environment": 2
+      },
+      "browser_login": {
+        "clear": 11,
+        "browser_login": 4,
+        "connectivity": 4,
+        "quota_environment": 0
+      },
+      "connectivity": {
+        "clear": 6,
+        "browser_login": 1,
+        "connectivity": 3,
+        "quota_environment": 2
+      },
+      "quota_environment": {
+        "clear": 13,
+        "browser_login": 1,
+        "connectivity": 4,
+        "quota_environment": 7
+      }
+    }
+  }
+}

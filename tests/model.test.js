@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {CLASSES,FEATURES,HEADERS,demoRows,toCSV,parseCSV,groupedSplit,fit,predict,evaluate,prepare} from '../public/model.js';
+const demo=demoRows(),split=groupedSplit(demo),one=demo[0];
+test('seeded demo reproducible and all four classes exist',()=>{assert.deepEqual(demo,demoRows());assert.equal(demo.length,320);assert.equal(new Set(demo.map(r=>r.outcome)).size,4)});
+test('CSV roundtrip',()=>assert.deepEqual(parseCSV(toCSV(demo)),demo));
+test('grouped holdout never leaks',()=>{const tr=new Set(split.train.map(r=>r.rehearsal));assert.ok(split.test.every(r=>!tr.has(r.rehearsal)));assert.equal(split.train.length+split.test.length,demo.length);});
+test('split unchanged by row order',()=>assert.deepEqual(groupedSplit([...demo].reverse()).holdoutGroups,split.holdoutGroups));
+test('reject names and extra fields',()=>{assert.throws(()=>parseCSV(toCSV([{...one,rehearsal:'hello@abc.com'}])),/anonymous/);assert.throws(()=>parseCSV(toCSV([one]).replace('outcome','email,outcome')),/columns/);});
+test('invalid category or label rejected',()=>{assert.throws(()=>parseCSV(toCSV([{...one,browser:'<script>'}])),/Invalid browser/);assert.throws(()=>parseCSV(toCSV([{...one,outcome:'surprise'}])),/Unknown outcome/);});
+test('malformed CSV rejected',()=>{assert.throws(()=>parseCSV(HEADERS.join(',')+'\n"hello'),/Unclosed quote/);assert.throws(()=>parseCSV(HEADERS.join(',')+'\nR2'),/column count/);});
+test('minimum data and class diversity required',()=>{assert.throws(()=>groupedSplit(demo.slice(0,2)),/24/);assert.throws(()=>groupedSplit(demo.map(r=>({...r,outcome:'clear'}))),/all four/);});
+test('fit counts observations and score normalized',()=>{const m=fit(split.train),p=predict(m,one);assert.equal(m.n,split.train.length);assert.equal(Object.values(m.counts).reduce((a,b)=>a+b,0),m.n);assert.ok(Math.abs(p.ranking.reduce((a,b)=>a+b.p,0)-1)<1e-12);});
+test('learn from data rather than fixed rules',()=>{const swapped=split.train.map(r=>({...r,outcome:CLASSES[(CLASSES.indexOf(r.outcome)+1)%4]}));const a=predict(fit(split.train),one),b=predict(fit(swapped),one);assert.notEqual(a.label,b.label);assert.equal(b.label,CLASSES[(CLASSES.indexOf(a.label)+1)%4]);});
+test('training-only correction changes probabilities without holdout leakage',()=>{const a=prepare(demo),corr=Object.fromEntries(Object.keys(FEATURES).map(k=>[k,one[k]]));const b=prepare(demo,[{...corr,outcome:'connectivity'}]);assert.deepEqual(a.split.holdoutGroups,b.split.holdoutGroups);assert.equal(b.model.n,a.model.n+1);assert.notDeepEqual(predict(a.model,corr).ranking,predict(b.model,corr).ranking);});
+test('unseen feature values induce review',()=>{const row={...one,browser:'current'};const m=fit(Array(24).fill(row));assert.equal(predict(m,{...one,browser:'older'}).unknown,true);});
+test('held-out confusion sums to number of rows and baseline valid',()=>{const m=fit(split.train),e=evaluate(m,split.test,split.train);assert.equal(Object.values(e.confusion).flatMap(Object.values).reduce((a,b)=>a+b,0),split.test.length);assert.ok(e.baseline>=0&&e.baseline<=1);assert.ok(Number.isFinite(e.logLoss));assert.ok(e.coverage<=1)});
+test('reject invalid inference input',()=>assert.throws(()=>predict(fit(split.train),{...one,network:'<script>'}),/Invalid feature/));

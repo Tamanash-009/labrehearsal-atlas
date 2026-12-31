@@ -1,0 +1,1 @@
+{"name":"labrehearsal-atlas","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test tests/model.test.js","build":"node tests/build.js","start":"python3 -m http.server 4173 --directory public"},"engines":{"node":">=20"}}

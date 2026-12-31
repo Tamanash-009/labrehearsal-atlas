@@ -1,0 +1,86 @@
+from pathlib import Path
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from functools import partial
+import threading, json, tempfile, os
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[1]
+class Quiet(SimpleHTTPRequestHandler):
+ def log_message(self,*args): pass
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT/'dist')))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+url=f'http://127.0.0.1:{server.server_port}/'
+checks=[]
+def check(what,success):
+ assert success,what
+ checks.append(what)
+ print('PASS',what,flush=True)
+try:
+ with sync_playwright() as p:
+  executable=os.environ.get('CHROMIUM_PATH','/workspace/shared/mlqa-chromium-158/chromium')
+  b=p.chromium.launch(executable_path=executable,args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote'],headless=True)
+  c=b.new_context(viewport={'width':1440,'height':1000},accept_downloads=True)
+  errors=[];external=[]
+  c.on('request',lambda req: external.append(req.url) if not req.url.startswith(url) and not req.url.startswith('blob:') else None)
+  page=c.new_page();page.on('pageerror',lambda err:errors.append(str(err)))
+  page.goto(url);page.wait_for_selector('#guide[open]')
+  check('Onboarding opens on first run',page.locator('#guide').evaluate('(e)=>e.open'))
+  page.screenshot(path=str(ROOT/'docs/onboarding.png'))
+  page.locator('#closeGuide').click()
+  check('Loading view finishes',not page.locator('#loading').is_visible())
+  check('Synthetic provenance clearly visible',page.locator('#sourceBadge').inner_text()=='SYNTHETIC DEMO')
+  check('Demo 320 rows / 40 groups', '320 original labeled records' in page.locator('#datasetInfo').inner_text() and '40 anonymous rehearsals' in page.locator('#datasetInfo').inner_text())
+  check('Training/holdout shape 240 / 80', all(t in page.locator('#splitInfo').inner_text() for t in ['240','80','30','10']))
+  check('Measured demo accuracy and baseline', '39%' in page.locator('#metrics').inner_text() and '30%' in page.locator('#metrics').inner_text())
+  check('Confusion matrix has four class rows',page.locator('#confusion tbody tr').count()==4)
+  check('Prediction four class distributions',page.locator('.bar-row').count()==4)
+  check('Visible manual check, uncertainty and attribution',page.locator('#result h3').is_visible() and page.locator('.factor').is_visible())
+  page.screenshot(path=str(ROOT/'docs/desktop.png'),full_page=True)
+  page.locator('#feat-login').select_option('verified')
+  check('Input edit invalidates stale result and review',page.locator('#reviewBox').is_hidden() and 'Settings changed' in page.locator('#result').inner_text())
+  page.locator('#predictBtn').click()
+  check('New prediction restores review',page.locator('#reviewBox').is_visible())
+  page.locator('#reviewLabel').select_option('connectivity')
+  page.locator('#correctBtn').click()
+  check('Correction adds training-only observation', '1 corrections' in page.locator('#datasetInfo').inner_text() and '241' in page.locator('#splitInfo').inner_text() and '80' in page.locator('#splitInfo').inner_text())
+  check('Reused holdout limitation shown','re-used' in page.locator('#evalCaveat').inner_text())
+  check('Duplicate correction disabled', page.locator('#correctBtn').is_disabled())
+  with page.expect_download() as d:page.locator('#evidenceExport').click()
+  item=d.value;obj=json.loads(Path(item.path()).read_text())
+  check('Evidence export valid and actual group disjoint',obj['correctionCount']==1 and not set(obj['trainingGroups'])&set(obj['holdoutGroups']) and obj['trainingRows']==241)
+  with page.expect_download() as d:page.locator('#saveData').click()
+  item=d.value;csv=Path(item.path()).read_text()
+  check('CSV export includes correction as new anonymous row',len(csv.splitlines())==322 and csv.splitlines()[-1].startswith('R41,'))
+  page.locator('#csvFile').set_input_files({'name':'bad.csv','mimeType':'text/csv','buffer':b'email,outcome\nsecret@example.com,clear'})
+  check('Bad import rejected while retaining dataset','Existing dataset unchanged' in page.locator('#notice').inner_text() and '1 corrections' in page.locator('#datasetInfo').inner_text())
+  page.locator('#csvFile').set_input_files(str(ROOT/'docs/synthetic-rehearsal.csv'))
+  check('Valid actual CSV import locally refits','USER-IMPORTED DATA'==page.locator('#sourceBadge').inner_text() and '0 corrections' in page.locator('#datasetInfo').inner_text())
+  check('Import invalidates prediction',page.locator('#reviewBox').is_hidden())
+  page.locator('#predictBtn').click()
+  check('Imported dataset produces actual prediction',page.locator('.bar-row').count()==4)
+  page.locator('#loadDemo').click()
+  check('Demo reload resets mode','SYNTHETIC DEMO'==page.locator('#sourceBadge').inner_text())
+  page.locator('#predictBtn').click()
+  page.locator('#install').click()
+  check('Installation fallback available','Install' in page.locator('#notice').inner_text() or page.locator('#install').is_visible())
+  page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=15000)
+  check('Service worker controls page',page.evaluate("!!navigator.serviceWorker.controller"))
+  c.set_offline(True);page.reload(wait_until='load');page.wait_for_selector('#result h3')
+  check('Offline reload with actual training and prediction',page.locator('.bar-row').count()==4 and page.locator('#sourceBadge').inner_text()=='SYNTHETIC DEMO')
+  page.locator('#feat-network').select_option('stable');page.locator('#predictBtn').click()
+  check('Offline inference reruns',page.locator('#reviewBox').is_visible())
+  c.set_offline(False)
+  check('No off-origin requests',not external)
+  check('No browser page errors',not errors)
+  # Separate mobile viewport with first-run onboarding
+  m=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=1)
+  mp=m.new_page();mp.goto(url);mp.wait_for_selector('#guide[open]');mp.locator('#closeGuide').click()
+  check('Mobile initial layout no horizontal overflow',mp.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+  mp.screenshot(path=str(ROOT/'docs/mobile.png'),full_page=True)
+  mp.locator('#feat-network').select_option('unknown');mp.locator('#predictBtn').click()
+  check('Mobile real prediction operable',mp.locator('#result h3').is_visible() and mp.locator('.bar-row').count()==4)
+  mp.locator('#guideBtn').click();check('Mobile guide reopen',mp.locator('#guide').evaluate('(e)=>e.open'));mp.locator('#closeGuide').click()
+  page.locator('.evidence').screenshot(path=str(ROOT/'docs/evaluation.png'))
+  b.close()
+finally: server.shutdown()
+(ROOT/'docs/browser-evidence.json').write_text(json.dumps({'passed':len(checks),'checks':checks,'browser':'Chromium 158 via Python Playwright','limitations':['No physical-device installation or non-Chromium testing','Local static origin only']},indent=2)+'\n')
+print('TOTAL',len(checks),'browser checks')

@@ -1,0 +1,40 @@
+{
+  "passed": 30,
+  "checks": [
+    "Onboarding opens on first run",
+    "Loading view finishes",
+    "Synthetic provenance clearly visible",
+    "Demo 320 rows / 40 groups",
+    "Training/holdout shape 240 / 80",
+    "Measured demo accuracy and baseline",
+    "Confusion matrix has four class rows",
+    "Prediction four class distributions",
+    "Visible manual check, uncertainty and attribution",
+    "Input edit invalidates stale result and review",
+    "New prediction restores review",
+    "Correction adds training-only observation",
+    "Reused holdout limitation shown",
+    "Duplicate correction disabled",
+    "Evidence export valid and actual group disjoint",
+    "CSV export includes correction as new anonymous row",
+    "Bad import rejected while retaining dataset",
+    "Valid actual CSV import locally refits",
+    "Import invalidates prediction",
+    "Imported dataset produces actual prediction",
+    "Demo reload resets mode",
+    "Installation fallback available",
+    "Service worker controls page",
+    "Offline reload with actual training and prediction",
+    "Offline inference reruns",
+    "No off-origin requests",
+    "No browser page errors",
+    "Mobile initial layout no horizontal overflow",
+    "Mobile real prediction operable",
+    "Mobile guide reopen"
+  ],
+  "browser": "Chromium 158 via Python Playwright",
+  "limitations": [
+    "No physical-device installation or non-Chromium testing",
+    "Local static origin only"
+  ]
+}
